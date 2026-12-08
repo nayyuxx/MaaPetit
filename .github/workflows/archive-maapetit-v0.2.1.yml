@@ -1,0 +1,41 @@
+name: Archive MaaPetit v0.2.1 for Windows
+on:
+  push:
+    branches: [backup/windows-v0.2.1]
+    paths: [.github/workflows/archive-maapetit-v0.2.1.yml]
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.repository == 'nayyuxx/MaaPetit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify the official archive and save it as a draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          archive=MaaPetit-v0.2.1-win-x86_64.zip
+          sha=2221eaf046efa0dcb3013a3843fcf5680cf4e26dcc6dab10927cb27aa30b4931
+          curl --fail --silent --show-error --location --retry 2 \
+            --output "$archive" \
+            "https://github.com/architect9331/MaaPetit/releases/download/v0.2.1/$archive"
+          printf '%s  %s\n' "$sha" "$archive" | sha256sum --check
+          if ! gh release view v0.2.1-archive --json isDraft --jq '.isDraft' > draft-state; then
+            gh release create v0.2.1-archive --draft --prerelease \
+              --target 0d1be790125dc27eab33bba46cd36a2c88fe778b \
+              --title 'MaaPetit v0.2.1 Windows backup' \
+              --notes 'Original upstream Windows x64 archive. Source: https://github.com/architect9331/MaaPetit/releases/tag/v0.2.1'
+            printf 'true\n' > draft-state
+          fi
+          test "$(cat draft-state)" = true
+          if ! gh release view v0.2.1-archive --json assets \
+            --jq '.assets[] | select(.name == "MaaPetit-v0.2.1-win-x86_64.zip") | .size' | grep -Fxq 207444393; then
+            gh release upload v0.2.1-archive "$archive"
+          fi
+          gh release view v0.2.1-archive --json assets,url \
+            --jq '.url, (.assets[] | select(.name == "MaaPetit-v0.2.1-win-x86_64.zip") | [.name, .size] | @tsv)'
